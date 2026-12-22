@@ -178,7 +178,7 @@ export const ASSET_IMAGES = [
   "cruisesunset.JPG",
   "do you even lift like a boss GIF.mp4",
   "directory_computer.png",
-  "portfolio-website-cover.png",
+  "portfolio-website-cover.webp",
   "rref_calculator.PNG",
   "slot-machine.PNG",
   "ufc_elo.webp",

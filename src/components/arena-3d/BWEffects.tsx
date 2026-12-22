@@ -3,6 +3,15 @@
 import { useEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import {
+  BW_WHITE,
+  EDGE_LIFT_Y,
+  EDGE_RENDER_ORDER,
+  extractColor,
+  shouldSkip,
+  tintTowardWhite,
+  type MeshUserData,
+} from "./core/bwStyle";
 
 /**
  * Black & white mode for the arena with four internal variants.
@@ -32,22 +41,6 @@ import * as THREE from "three";
 
 export type BWVariant = "unlit" | "lit" | "unlit-tint" | "lit-tint";
 
-type MeshUserData = {
-  __bwOriginalMaterial?: THREE.Material | THREE.Material[];
-  __bwOriginalCastShadow?: boolean;
-  __bwOriginalReceiveShadow?: boolean;
-  __bwTintedMaterial?: THREE.Material;
-  __isBWEdgeOverlay?: boolean;
-  /** Opt-out set on the source mesh — skip the black edge overlay. */
-  __skipBWEdges?: boolean;
-  /** Opt-out entirely — skip BOTH the material swap AND the edge overlay.
-   *  Used by invisible/interactive meshes (click hit-boxes, hover rings)
-   *  whose custom materials must not be replaced with the BW white. */
-  __skipBW?: boolean;
-};
-
-const BW_WHITE = "#FDFCFC";
-
 const WHITE_UNLIT = new THREE.MeshBasicMaterial({ color: BW_WHITE });
 WHITE_UNLIT.name = "__bwWhiteUnlit__";
 
@@ -66,50 +59,13 @@ const BLACK_LINE_MATERIAL = new THREE.LineBasicMaterial({
 });
 BLACK_LINE_MATERIAL.name = "__bwEdgeLine__";
 
-function isEmissiveMarker(mat: THREE.Material): boolean {
-  if (!(mat instanceof THREE.MeshBasicMaterial)) return false;
-  return mat.toneMapped === false;
-}
-
-/**
- * True if the material is not a plain THREE.Material instance we can safely
- * replace/tint (e.g. troika-three-text shader material used by drei <Text>).
- * Replacing these breaks the renderer because the downstream scene expects
- * their custom uniforms / shader handles.
- */
-function isUnswappable(mat: THREE.Material): boolean {
-  if (!(mat instanceof THREE.Material)) return true;
-  // Troika text marks its material with `isTroikaText` or similar fingerprints.
-  const asRecord = mat as unknown as Record<string, unknown>;
-  if (asRecord.isTroikaText === true) return true;
-  if (typeof asRecord.isDerivedMaterial === "function" || asRecord.isDerivedMaterial === true) return true;
-  // Shader-only types without a `color` property — safe to skip.
-  if (mat.type === "ShaderMaterial" || mat.type === "RawShaderMaterial") return true;
-  return false;
-}
-
-function shouldSkip(material: THREE.Material | THREE.Material[]): boolean {
-  if (Array.isArray(material)) {
-    return material.every((m) => isEmissiveMarker(m) || isUnswappable(m));
-  }
-  return isEmissiveMarker(material) || isUnswappable(material);
-}
-
-function extractColor(material: THREE.Material | THREE.Material[]): THREE.Color {
-  const first = Array.isArray(material) ? material[0] : material;
-  const maybeColor = (first as { color?: THREE.Color }).color;
-  if (maybeColor instanceof THREE.Color) return maybeColor.clone();
-  return new THREE.Color("#FFFFFF");
-}
-
 function buildTintedMaterial(
   originalColor: THREE.Color,
   lit: boolean,
   pureWhite: boolean,
   tintAmount: number
 ): THREE.Material {
-  const base = originalColor.clone();
-  base.lerp(new THREE.Color(BW_WHITE), tintAmount);
+  const base = tintTowardWhite(originalColor, tintAmount);
   if (lit) {
     const m = new THREE.MeshStandardMaterial({
       color: base,
@@ -214,8 +170,8 @@ function applyBWToMesh(
       __isBWEdgeOverlay: true,
       __edgeThreshold: edgeThreshold,
     };
-    overlay.position.y = 0.02;
-    overlay.renderOrder = 2;
+    overlay.position.y = EDGE_LIFT_Y;
+    overlay.renderOrder = EDGE_RENDER_ORDER;
     overlay.castShadow = false;
     overlay.receiveShadow = false;
     mesh.add(overlay);

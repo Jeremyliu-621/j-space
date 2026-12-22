@@ -69,7 +69,7 @@ const ART_IMAGES = [
   { file: "zephyr_tag.jpg", width: 200, height: 150, x: 680, y: 260 },
   { file: "annalauraart.webp", width: 165, height: 215, x: 1110, y: 310 },
   { file: "beetlemoses.webp", width: 215, height: 165, x: 50, y: 490 },
-  { file: "sundown-sails.png", width: 255, height: 185, x: 310, y: 470 },
+  { file: "sundown-sails.webp", width: 255, height: 185, x: 310, y: 470 },
   { file: "Jesus.jpg", width: 155, height: 205, x: 600, y: 440 },
   { file: "third-of-may.webp", width: 275, height: 195, x: 790, y: 460 },
   { file: "yohji.webp", width: 165, height: 225, x: 1090, y: 540 },

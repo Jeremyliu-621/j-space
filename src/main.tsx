@@ -12,7 +12,7 @@ import './styles/global.css'
 import('./components/arena-3d/LandingArena')
 
 // Same trick for the GLB office furniture: inject <link rel="preload">
-// tags into the head so the 17 model files start fetching during HTML
+// tags into the head so the 15 model files start fetching during HTML
 // parse, in parallel with everything else. By the time TunerScene mounts
 // and `useGLTF` asks for them, they're in HTTP cache.
 const GLB_FILES = [
@@ -25,14 +25,12 @@ const GLB_FILES = [
   'plantSmall1',
   'loungeSofa',
   'loungeDesignChair',
-  'tableCoffee',
   'tableRound',
   'table',
   'kitchenCabinet',
   'kitchenCoffeeMachine',
   'kitchenFridgeSmall',
   'deskCorner',
-  'chairModernCushion',
 ] as const
 for (const name of GLB_FILES) {
   const link = document.createElement('link')

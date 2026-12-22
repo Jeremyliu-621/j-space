@@ -1,4 +1,5 @@
 import { useEffect, useState, lazy, Suspense, useRef } from 'react';
+import ErrorBoundary from '../../components/ErrorBoundary';
 
 /**
  * The four corner arenas are heavy: ~30 files of arena-3d code plus an R3F
@@ -71,15 +72,17 @@ function ArenaSlot({ position }: ArenaSlotProps) {
       }}
     >
       {mounted && (
-        <Suspense fallback={null}>
-          <LandingArena
-            height={ARENA_BOX_H}
-            hideControls
-            zoom={21}
-            paused={!inView}
-            showPaths={hovered}
-          />
-        </Suspense>
+        <ErrorBoundary name="arena">
+          <Suspense fallback={null}>
+            <LandingArena
+              height={ARENA_BOX_H}
+              hideControls
+              zoom={21}
+              paused={!inView}
+              showPaths={hovered}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </div>
   );

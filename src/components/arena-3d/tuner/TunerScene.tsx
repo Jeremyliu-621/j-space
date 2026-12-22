@@ -1,6 +1,6 @@
 
 
-import { useRef, useCallback, useState, useEffect, useMemo, Suspense } from "react";
+import { Fragment, useRef, useCallback, useState, useEffect, useMemo, Suspense } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -21,6 +21,10 @@ import ProceduralFurniture, { PROCEDURAL_TYPES } from "../objects/ProceduralFurn
 import InteriorWall from "../objects/InteriorWall";
 import AgentCharacter from "../objects/AgentCharacter";
 import BWEffects from "../BWEffects";
+import FrameDriver from "../FrameDriver";
+import ShaderWarmup from "../ShaderWarmup";
+import { DynamicBWBatch, StaticBWBatch, useStaticBakeDone } from "../batch/BWBatch";
+import { LANDING_BW } from "../core/bwStyle";
 import { FollowCamController, type CamMode } from "../FollowCamController";
 import type { RenderAgentState } from "../useArenaGameLoop";
 import type { FurnitureItem } from "../core/types";
@@ -1387,6 +1391,11 @@ interface TunerSceneProps {
    *  Used by callers (e.g. landing-page corner arenas) to pause off-viewport
    *  scenes so they don't burn CPU/GPU when the user can't see them. */
   paused?: boolean;
+  /** Merge the scene into a handful of draw calls and cap it at 60 fps. Same
+   *  look, but meshes stop being individually clickable or tunable, so it's
+   *  for the landing page and not the tuner. Needs a fixed layout: arena
+   *  cohort with default tuning. */
+  batched?: boolean;
 }
 
 function ClusterGroupRender({ cluster }: { cluster: ClusterGroup }) {
@@ -1922,7 +1931,7 @@ function DebugMarkers({
   agentRef: React.RefObject<RenderAgentState[]>;
   showPaths: boolean;
   showNav: boolean;
-  navGrid: NavGrid;
+  navGrid: NavGrid | null;
   cohort: Cohort;
 }) {
   const agentCount = stationIdxByAgent.length;
@@ -1931,7 +1940,7 @@ function DebugMarkers({
   const showArrows = cohort !== "arena";
   return (
     <>
-      {showNav && <NavGridOverlay grid={navGrid} />}
+      {showNav && navGrid && <NavGridOverlay grid={navGrid} />}
       {Array.from({ length: agentCount }).map((_, i) => (
         <AgentDebugMarker
           key={`marker_${i}`}
@@ -2403,6 +2412,7 @@ export default function TunerScene({
   camMode = "off",
   camAgentIdx = 0,
   paused = false,
+  batched = false,
 }: TunerSceneProps) {
   const { items, clusters, stations } = useMemo(() => {
     if (cohort === "gym") return buildGymStations(gymTuning);
@@ -2411,10 +2421,12 @@ export default function TunerScene({
     if (cohort === "desks") return getDesksStations();
     return buildStations(tuning);
   }, [cohort, tuning, gymTuning, miscTuning]);
+  // Only the nav debug overlay reads this copy of the grid.
   const navGrid = useMemo(() => {
+    if (!showNav) return null;
     const allItems = [...items, ...clusters.flatMap((c) => c.items)];
     return buildNavGrid(allItems, navOverrides);
-  }, [items, clusters, navOverrides]);
+  }, [showNav, items, clusters, navOverrides]);
   const large = cohort === "arena";
   const isDesks = cohort === "desks";
   // Camera zoom — arena is the biggest floor; desks cohort is mid-size
@@ -2422,17 +2434,48 @@ export default function TunerScene({
   // full arena). Tune zoom so the whole grid fits comfortably.
   const cameraZoom = zoom ?? (large ? 42 : isDesks ? 60 : 50);
 
+  const staticScene = (
+    <>
+      <Floor onFloorClick={onFloorClick} cohort={cohort} />
+      <GridLines cohort={cohort} />
+      <PerimeterWalls large={large} bury={wallBury} />
+
+      {items.map((item) => {
+        if (item.type === "wall") {
+          return <InteriorWall key={item._uid} item={item} bury={wallBury} />;
+        }
+        if (PROCEDURAL_TYPES.has(item.type)) {
+          return <ProceduralFurniture key={item._uid} item={item} />;
+        }
+        if (!FURNITURE_GLB[item.type]) return null;
+        return <FurnitureModel key={item._uid} item={item} />;
+      })}
+
+      {clusters.map((cluster) => (
+        <ClusterGroupRender key={cluster.id} cluster={cluster} />
+      ))}
+    </>
+  );
+  const Moving = batched ? DynamicBWBatch : Fragment;
+  // Batched scenes hold their first frame until the shaders are compiled.
+  const [warm, setWarm] = useState(false);
+  const onWarm = useCallback(() => setWarm(true), []);
+  // Three keys shaders on the number of lights in the scene, and the bake
+  // removes the furniture's lamps, so shaders warmed before it go unused.
+  const bakeDone = useStaticBakeDone(cohort);
+
   return (
     <Canvas
       orthographic
-      shadows
+      // The unlit look never shows shadows, so don't render shadow maps for it.
+      shadows={!batched}
       camera={{ near: 0.1, far: 100 }}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       style={{ background: "transparent" }}
       // Cap dpr so retina/HiDPI doesn't quadruple every fragment shader cost
       // on these decorative corner scenes.
       dpr={[1, 1.5]}
-      frameloop={paused ? "demand" : "always"}
+      frameloop={batched && !warm ? "never" : paused || batched ? "demand" : "always"}
       onCreated={({ gl }) => {
         // R3F leaves clearAlpha at 1 even when context alpha is true, so
         // the canvas clears to opaque black between frames. Force it to 0
@@ -2450,66 +2493,53 @@ export default function TunerScene({
         <directionalLight position={[10, 15, 8]} intensity={1.0} color="#ffffff" castShadow />
         <hemisphereLight args={["#ffffff", "#e0e0e0", 0.4]} />
 
-        <Floor onFloorClick={onFloorClick} cohort={cohort} />
-        <GridLines cohort={cohort} />
-        <PerimeterWalls large={large} bury={wallBury} />
-        <ArenaDoor large={large} agentsRef={agentRef} />
+        {batched && warm && !paused && <FrameDriver />}
 
-        {items.map((item) => {
-          if (item.type === "wall") {
-            return <InteriorWall key={item._uid} item={item} bury={wallBury} />;
-          }
-          if (PROCEDURAL_TYPES.has(item.type)) {
-            return <ProceduralFurniture key={item._uid} item={item} />;
-          }
-          if (!FURNITURE_GLB[item.type]) return null;
-          return <FurnitureModel key={item._uid} item={item} />;
-        })}
+        {batched ? (
+          <StaticBWBatch bakeKey={cohort}>{staticScene}</StaticBWBatch>
+        ) : (
+          staticScene
+        )}
 
-        {clusters.map((cluster) => (
-          <ClusterGroupRender key={cluster.id} cluster={cluster} />
-        ))}
+        <Moving>
+          <ArenaDoor large={large} agentsRef={agentRef} />
 
-        {Array.from({ length: getAgentCount(cohort) }).map((_, i) => (
-          <AgentCharacter
-            key={`tuner_agent_${i}`}
-            agentId={`tuner_agent_${i}`}
-            agentName={String.fromCharCode(65 + i)}
-            rank={i + 1}
-            agentsRef={agentRef}
+          {Array.from({ length: getAgentCount(cohort) }).map((_, i) => (
+            <AgentCharacter
+              key={`tuner_agent_${i}`}
+              agentId={`tuner_agent_${i}`}
+              agentName={String.fromCharCode(65 + i)}
+              rank={i + 1}
+              agentsRef={agentRef}
+            />
+          ))}
+
+          <PingPongBalls agentsRef={agentRef} arcHeight={miscTuning.pingPongArcHeight} />
+
+          {/* Desks cohort: drive agent arms every frame so they read as
+              "working" instead of stiff-armed in the default chair pose.
+              Must mount after the AgentCharacter list so its useFrame runs
+              later in the same render pass and wins the rotation write. */}
+          {isDesks && <DesksArmFlail />}
+
+          <DebugMarkers
+            stations={stations}
+            stationIdxByAgent={stationIdxByAgent}
+            agentRef={agentRef}
+            showPaths={showPaths}
+            showNav={showNav}
+            navGrid={navGrid}
+            cohort={cohort}
           />
-        ))}
-
-        <PingPongBalls agentsRef={agentRef} arcHeight={miscTuning.pingPongArcHeight} />
-
-        {/* Desks cohort: drive agent arms every frame so they read as
-            "working" instead of stiff-armed in the default chair pose.
-            Must mount after the AgentCharacter list so its useFrame runs
-            later in the same render pass and wins the rotation write. */}
-        {isDesks && <DesksArmFlail />}
-
-        <DebugMarkers
-          stations={stations}
-          stationIdxByAgent={stationIdxByAgent}
-          agentRef={agentRef}
-          showPaths={showPaths}
-          showNav={showNav}
-          navGrid={navGrid}
-          cohort={cohort}
-        />
+        </Moving>
         <TickLoop agentRef={agentRef} stations={stations} stationIdxByAgent={stationIdxByAgent} />
 
         {/* Follow cam — perspective orbit around the selected agent. */}
         <FollowCamController mode={camMode} agentIdx={camAgentIdx} agentRef={agentRef} />
 
         {/* Match landing-page default look: b&w + tint + pure white. */}
-        <BWEffects
-          variant="unlit-tint"
-          pureWhite
-          tintNormal={0.5}
-          tintPureWhite={0.6}
-          edgeThreshold={40}
-        />
+        <BWEffects {...LANDING_BW} />
+        {batched && bakeDone && !warm && <ShaderWarmup onReady={onWarm} />}
       </Suspense>
     </Canvas>
   );
@@ -2518,9 +2548,13 @@ export default function TunerScene({
 export function useTunerAgent(opts?: {
   initialCohort?: Cohort;
   initialAmbientAll?: boolean;
+  /** Re-render the caller 10x/s so live agent readouts stay fresh. Only the
+   *  tuner panel shows any; the scene itself animates through refs. */
+  liveReadouts?: boolean;
 }) {
   const initialCohort: Cohort = opts?.initialCohort ?? "seats";
   const initialAmbientAll = opts?.initialAmbientAll ?? false;
+  const liveReadouts = opts?.liveReadouts ?? true;
   const [cohort, setCohort] = useState<Cohort>(initialCohort);
   const agentRef = useRef<RenderAgentState[]>(makeInitialAgents(initialCohort));
   const [stationIdxByAgent, setStationIdxByAgent] = useState<(number | null)[]>(() =>
@@ -2567,9 +2601,10 @@ export function useTunerAgent(opts?: {
   const [, setTick] = useState(0);
 
   useEffect(() => {
+    if (!liveReadouts) return;
     const id = window.setInterval(() => setTick((n) => n + 1), 100);
     return () => window.clearInterval(id);
-  }, []);
+  }, [liveReadouts]);
 
   const { stations, items, clusters } = useMemo(() => {
     if (cohort === "gym") return buildGymStations(gymTuning);

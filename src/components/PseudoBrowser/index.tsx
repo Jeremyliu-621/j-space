@@ -24,12 +24,12 @@ const TAB_PROPS: Record<string, ArtTabProps> = {
     images: [
       { file: "mesmiling.webp", width: 300, height: 300, x: 60, y: 75 },
       { file: "mustache.jpg", width: 160, height: 160, x: 130, y: 210 },
-      { file: "yohjishirt.png", width: 420, height: 300, x: 12, y: 305 },
+      { file: "yohjishirt.webp", width: 420, height: 300, x: 12, y: 305 },
       { file: "4guys.webp", width: 285, height: 245, x: 845, y: 190 },
       { file: "kimeowra.jpg", width: 285, height: 390, x: 1140, y: 10 },
       { file: "thefalsemirror.webp", width: 315, height: 170, x: 815, y: 20 },
       { file: "neverenough.webp", width: 400, height: 245, x: 1100, y: 360 },
-      { file: "uoftsticker.png", width: 500, height: 500, x: 700, y: 300 },
+      { file: "uoftsticker.webp", width: 500, height: 500, x: 700, y: 300 },
     ],
     defaultText: {
       content: "builder of things",
@@ -54,7 +54,7 @@ const TAB_PROPS: Record<string, ArtTabProps> = {
       },
       { file: "charles-ufc.jpg", width: 275, height: 162, x: 480, y: 418 },
       { file: "bikepacking.jpg", width: 230, height: 175, x: 822, y: 402 },
-      { file: "powerlifting.png", width: 200, height: 200, x: 1145, y: 328 },
+      { file: "powerlifting.webp", width: 200, height: 200, x: 1145, y: 328 },
     ],
     defaultText: {
       content: "I like sports that take me places",

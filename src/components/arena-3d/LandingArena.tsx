@@ -44,7 +44,7 @@ export default function LandingArena({
     triggerDevAction,
     sendToStation,
     stations,
-  } = useTunerAgent({ initialCohort: "arena", initialAmbientAll: true });
+  } = useTunerAgent({ initialCohort: "arena", initialAmbientAll: true, liveReadouts: false });
 
   // Hide agents for a single layout pass so they don't render piled up
   // on the spawn grid before triggerJoin teleports them — but unlike the
@@ -181,6 +181,7 @@ export default function LandingArena({
         wallBury={wallBury}
         zoom={zoom}
         paused={paused}
+        batched
       />
       {!hideControls && (
         <div
