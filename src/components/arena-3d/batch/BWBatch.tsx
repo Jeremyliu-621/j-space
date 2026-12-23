@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { EDGE_RENDER_ORDER, type MeshUserData } from "../core/bwStyle";
-import { BatchBuffers, bakeStatic, resolveBatchStyle, type BatchStyle } from "./BatchBuffers";
+import { BatchBuffers, resolveBatchStyle, type BatchStyle } from "./BatchBuffers";
+import type { BakedScene } from "./bakedScene";
 
 /**
  * Draw-call batching for the landing arenas.
@@ -15,27 +16,26 @@ import { BatchBuffers, bakeStatic, resolveBatchStyle, type BatchStyle } from "./
 
 const BATCH_USER_DATA: MeshUserData = { __skipBW: true, __isBWEdgeOverlay: true };
 
-/** Two drawables + their GPU resources, created per canvas and freed with it. */
-function useBatchObjects() {
-  const objects = useMemo(() => {
-    const fill = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
-    );
-    const lines = new THREE.LineSegments(
-      new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: "#000000" }),
-    );
-    lines.renderOrder = EDGE_RENDER_ORDER;
-    for (const o of [fill, lines]) {
-      o.userData = { ...BATCH_USER_DATA };
-      // Vertices are already in world space and always near the camera target.
-      o.frustumCulled = false;
-      o.matrixAutoUpdate = false;
-    }
-    return { fill, lines };
-  }, []);
+function createBatchObjects() {
+  const fill = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+  );
+  const lines = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: "#000000" }),
+  );
+  lines.renderOrder = EDGE_RENDER_ORDER;
+  for (const o of [fill, lines]) {
+    o.userData = { ...BATCH_USER_DATA };
+    // Vertices are already in world space and always near the camera target.
+    o.frustumCulled = false;
+    o.matrixAutoUpdate = false;
+  }
+  return { fill, lines };
+}
 
+function useDisposeBatch(objects: ReturnType<typeof createBatchObjects>) {
   useEffect(
     () => () => {
       for (const o of [objects.fill, objects.lines]) {
@@ -45,66 +45,36 @@ function useBatchObjects() {
     },
     [objects],
   );
-  return objects;
 }
 
 // ── Static ────────────────────────────────────────────────────────────────
 
-type BakeResult = BatchBuffers | "unbatchable";
-const bakes = new Map<string, BakeResult>();
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-};
-
-function useBake(bakeKey: string): BakeResult | undefined {
-  return useSyncExternalStore(subscribe, () => bakes.get(bakeKey));
+/** Geometry + materials for a prebuilt scene, shared by every view of it. */
+export function useStaticBatch(baked: BakedScene) {
+  const parts = useMemo(() => {
+    const { fill, lines } = createBatchObjects();
+    fill.geometry.setAttribute("position", new THREE.BufferAttribute(baked.positions, 3));
+    fill.geometry.setAttribute("color", new THREE.BufferAttribute(baked.colors, 3));
+    fill.geometry.setIndex(new THREE.BufferAttribute(baked.index, 1));
+    lines.geometry.setAttribute("position", new THREE.BufferAttribute(baked.linePositions, 3));
+    lines.geometry.setIndex(new THREE.BufferAttribute(baked.lineIndex, 1));
+    return { fill, lines };
+  }, [baked]);
+  useDisposeBatch(parts);
+  return parts;
 }
 
-/** True once StaticBWBatch has settled on what it will draw for this key. */
-export function useStaticBakeDone(bakeKey: string): boolean {
-  return useBake(bakeKey) !== undefined;
-}
+export type StaticBatchParts = ReturnType<typeof useStaticBatch>;
 
-function BakedStatic({ buffers }: { buffers: BatchBuffers }) {
-  const { fill, lines } = useBatchObjects();
-  useLayoutEffect(() => {
-    fill.geometry.setAttribute("position", new THREE.BufferAttribute(buffers.positions.subarray(0, buffers.vertexLength), 3));
-    fill.geometry.setAttribute("color", new THREE.BufferAttribute(buffers.colors.subarray(0, buffers.vertexLength), 3));
-    fill.geometry.setIndex(new THREE.BufferAttribute(buffers.index.subarray(0, buffers.indexLength), 1));
-    lines.geometry.setAttribute("position", new THREE.BufferAttribute(buffers.lines.subarray(0, buffers.lineLength), 3));
-  }, [fill, lines, buffers]);
+export function StaticBWBatch({ parts }: { parts: StaticBatchParts }) {
+  // Clones share geometry and material with the originals.
+  const [fill, lines] = useMemo(() => [parts.fill.clone(), parts.lines.clone()], [parts]);
   return (
     <>
-      <primitive object={fill} />
-      <primitive object={lines} />
+      <primitive object={fill} dispose={null} />
+      <primitive object={lines} dispose={null} />
     </>
   );
-}
-
-/**
- * Renders never-moving children once, merges them, then replaces them with the
- * merged result. The bake is shared by every arena with the same `bakeKey`, so
- * only the first one pays for it, and children must be identical per key.
- */
-export function StaticBWBatch({ bakeKey, children }: { bakeKey: string; children: ReactNode }) {
-  const groupRef = useRef<THREE.Group>(null);
-  const bake = useBake(bakeKey);
-
-  useLayoutEffect(() => {
-    if (bakes.has(bakeKey) || !groupRef.current) return;
-    groupRef.current.updateWorldMatrix(true, true);
-    const result = bakeStatic(groupRef.current);
-    if (!result) console.warn(`[arena] "${bakeKey}" has meshes that can't be batched; drawing them individually`);
-    bakes.set(bakeKey, result ?? "unbatchable");
-    listeners.forEach((fn) => fn());
-  }, [bakeKey]);
-
-  if (bake instanceof BatchBuffers) return <BakedStatic buffers={bake} />;
-  return <group ref={groupRef}>{children}</group>;
 }
 
 // ── Dynamic ───────────────────────────────────────────────────────────────
@@ -138,7 +108,9 @@ function syncAttribute(
 export function DynamicBWBatch({ children }: { children: ReactNode }) {
   const scene = useThree((s) => s.scene);
   const groupRef = useRef<THREE.Group>(null);
-  const { fill, lines } = useBatchObjects();
+  const objects = useMemo(createBatchObjects, []);
+  useDisposeBatch(objects);
+  const { fill, lines } = objects;
 
   useLayoutEffect(() => {
     const buffers = new BatchBuffers();

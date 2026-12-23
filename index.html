@@ -3,11 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- The intro's font. The rest load on demand from src/styles/fonts.css. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&family=Jersey+10&family=Playfair+Display:wght@400;700;900&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="/src/assets/fonts/eb-garamond-normal-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <title>Jeremy's Space</title>
     <link rel="icon" type="image/png" href="/favicon.png" />

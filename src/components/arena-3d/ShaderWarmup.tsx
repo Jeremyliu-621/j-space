@@ -7,27 +7,30 @@ const POLL_MS = 16;
 const MAX_WAIT_MS = 4000;
 
 /**
- * Compiles the scene's shaders in the background and calls onReady when they
- * can be used without waiting. Rendering before then makes the first frame
- * block the main thread on the compiler, once per canvas: ~3 s in total for
- * the landing page's four arenas on a cold shader cache.
+ * Compiles the given scenes' shaders in the background and calls onReady when
+ * they can be used without waiting. Rendering before then makes the first
+ * frame block the main thread on the compiler.
+ *
+ * Mount it once the scenes are complete: three keys shaders on the number of
+ * lights, so adding or removing one afterwards wastes the warmup.
  */
-export default function ShaderWarmup({ onReady }: { onReady: () => void }) {
+export default function ShaderWarmup({ scenes, onReady }: { scenes: () => THREE.Scene[]; onReady: () => void }) {
   const gl = useThree((s) => s.gl);
-  const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
 
   useEffect(() => {
     const drawn: THREE.Object3D[] = [];
-    scene.traverse((o) => {
-      // Batched originals are on no layer: never drawn, so never compiled.
-      if ("material" in o && o.layers.mask !== 0) drawn.push(o);
-    });
+    for (const scene of scenes()) {
+      scene.traverse((o) => {
+        // Batched originals are on no layer: never drawn, so never compiled.
+        if ("material" in o && o.layers.mask !== 0) drawn.push(o);
+      });
+    }
     // One compile call for the lot. Assigned rather than add()ed, which would
     // move the objects out of the scene.
     const list = new THREE.Object3D();
     list.children = drawn;
-    gl.compile(list, camera, scene);
+    gl.compile(list, camera);
 
     // Not gl.compileAsync(): its polling can't be cancelled, and throws if the
     // canvas unmounts while it's still waiting.
@@ -39,7 +42,7 @@ export default function ShaderWarmup({ onReady }: { onReady: () => void }) {
       onReady();
     }, POLL_MS);
     return () => window.clearInterval(poll);
-  }, [gl, scene, camera, onReady]);
+  }, [gl, camera, scenes, onReady]);
 
   return null;
 }

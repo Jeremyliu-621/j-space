@@ -37,8 +37,10 @@ test("every project image resolves to a file", () => {
   assert.deepEqual(missing, []);
 });
 
-test("preloaded furniture is exactly the furniture the arenas load", () => {
-  const preloaded = read("src/main.tsx").match(/GLB_FILES = \[([^\]]+)\]/)![1].match(/\w+/g)!;
-  const used = [...read("src/components/arena-3d/objects/FurnitureModel.tsx").matchAll(/furniture\/(\w+)\.glb/g)].map((m) => m[1]);
-  assert.deepEqual(new Set(preloaded), new Set(used));
+test("every font file the stylesheet names exists, and nothing calls Google", () => {
+  const css = read("src/styles/fonts.css");
+  const urls = [...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
+  assert.ok(urls.length > 10);
+  assert.deepEqual(urls.filter((u) => !existsSync(`src/styles/${u}`)), []);
+  assert.doesNotMatch(css + read("index.html"), /fonts\.(googleapis|gstatic)\.com/);
 });

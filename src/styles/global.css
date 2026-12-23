@@ -354,39 +354,57 @@ canvas,
   text-underline-offset: 2px;
 }
 
-/* Right-side vertical column of arena links — same gray-text style as
-   .intro-archive (no underline, EB Garamond, 0.875rem, opacity 0.7). */
-.intro-side-links {
+/* Office activity buttons, hung below the panel so it stays centered. Kept
+   quieter than the panel: small, no outline, softened text, and only a tonal
+   lower edge to say "pressable". The doubled selectors outrank 98.css's
+   global button styles. */
+.intro-actions {
   position: absolute;
-  right: 1.5rem;
-  top: 50%;
-  transform: translateY(-50%);
+  top: calc(100% + 16px);
+  left: 0;
+  right: 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  align-items: flex-end;
-  z-index: 6;
+  justify-content: center;
+  gap: 8px;
 }
 
-.intro-side-link {
+.intro-actions .intro-action {
+  --panel: var(--palette-color-4, #ffffff);
+  --edge: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 12px 5px;
   font-family: "EB Garamond", serif;
-  font-size: 0.7rem;
-  color: #1a1a1a;
-  opacity: 0.7;
-  text-decoration: none;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: color-mix(in srgb, #1a1a1a 75%, var(--panel));
+  text-shadow: none;
+  background: color-mix(in srgb, var(--panel) 65%, transparent);
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 var(--edge) 0 0 color-mix(in srgb, var(--panel) 72%, #1a1a1a);
   cursor: pointer;
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out, background-color 80ms ease-out;
+}
+
+.intro-actions .intro-action:hover {
+  color: #1a1a1a;
+  background: var(--panel);
+}
+
+.intro-actions .intro-action:active {
+  --edge: 0px;
+  transform: translateY(2px);
+}
+
+.intro-actions .intro-action:focus {
   outline: none;
 }
 
-.intro-side-link:hover {
-  opacity: 1;
-}
-
-.intro-side-link:focus,
-.intro-side-link:focus-visible,
-.intro-side-link:active {
-  outline: none;
-  box-shadow: none;
+.intro-actions .intro-action:focus-visible {
+  outline: 1px dashed #1a1a1a;
+  outline-offset: -3px;
 }
 
 .intro-heading {

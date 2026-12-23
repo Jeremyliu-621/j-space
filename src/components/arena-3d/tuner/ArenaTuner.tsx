@@ -2,6 +2,9 @@
 
 import TunerScene, { useTunerAgent } from "./TunerScene";
 import TunerPanel from "./TunerPanel";
+import { preloadFurniture } from "../objects/FurnitureModel";
+
+preloadFurniture();
 
 export default function ArenaTuner() {
   const {

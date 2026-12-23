@@ -180,7 +180,8 @@ export default function FurnitureModel({ item }: FurnitureModelProps) {
   );
 }
 
-// Preload all GLB models for faster first-render
-Object.values(FURNITURE_GLB).forEach((path) => {
-  if (path) useGLTF.preload(path);
-});
+/** Start loading every furniture model. Opt-in rather than on import: the
+ *  landing page ships its furniture prebuilt and never needs the models. */
+export function preloadFurniture() {
+  Object.values(FURNITURE_GLB).forEach((path) => useGLTF.preload(path));
+}
